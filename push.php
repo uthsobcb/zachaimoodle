@@ -1,5 +1,18 @@
 <?php
-// This file is part of local_fiftheye — AI grading for Moodle assignments via FifthEye.
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
  * Send an assignment's submitted files to FifthEye for AI grading.
@@ -47,7 +60,7 @@ if (!$client->is_configured()) {
     exit;
 }
 
-// ── Runs already pushed for this assignment ─────────────────────────────────
+// Runs already pushed for this assignment.
 $existing = $DB->get_records('local_fiftheye_run', ['cmid' => $cmid], 'timecreated DESC');
 if ($existing) {
     $table = new html_table();
@@ -77,7 +90,7 @@ if ($existing) {
     echo html_writer::table($table);
 }
 
-// ── The form, pre-filled from the assignment ────────────────────────────────
+// The form, pre-filled from the assignment.
 // Nothing here is asked for twice if Moodle already holds it: the question paper comes from the
 // assignment's attachments, and the marking instructions from its rubric / marking guide / the
 // last run / its description, in that order.
@@ -104,7 +117,7 @@ if ($assign->get_instance()->grade <= 0) {
 }
 $advanced = source::advanced_grading_method($context);
 if ($advanced) {
-    // assign derives the grade from the criteria filling and discards a plain number, storing
+    // Assign derives the grade from the criteria filling and discards a plain number, storing
     // -1. The feedback would arrive and the grade would not.
     $blockers[] = get_string('err_advancedgrading', 'local_fiftheye', $advanced);
 }
@@ -121,7 +134,7 @@ if ($blockers || !$data) {
     exit;
 }
 
-// ── Create the run ──────────────────────────────────────────────────────────
+// Create the run.
 // Either reuse a file already on the assignment, or take the one just uploaded. The reuse path
 // is the common one and costs the teacher nothing.
 $papersource = $data->papersource ?? push_form::UPLOAD;
@@ -137,7 +150,7 @@ if ($attached && $papersource !== push_form::UPLOAD) {
         $questionname = $file->get_filename();
     }
 } else {
-    // save_temp_file keeps us out of the draft-area dance: we need the bytes once, not a stored file.
+    // Save_temp_file keeps us out of the draft-area dance: we need the bytes once, not a stored file.
     $questiontemp = $form->save_temp_file('questionpaper');
     if ($questiontemp) {
         $questionbytes = file_get_contents($questiontemp);
@@ -207,7 +220,7 @@ if (!$existingrow) {
     ]);
 }
 
-// ── Push each submission ────────────────────────────────────────────────────
+// Push each submission.
 // ponytail: pushed inline, one HTTP request per student. A 200-student class will outlive a PHP
 // request — and that is survivable, because FifthEye dedupes on externalSubmissionId, so
 // re-running this form resumes instead of double-grading. Move to an ad-hoc task if a real
@@ -237,8 +250,14 @@ foreach ($participants as $participant) {
         continue;
     }
 
-    $files = $fs->get_area_files($context->id, 'assignsubmission_file', $filearea, $submission->id,
-        'itemid, filepath, filename', false);
+    $files = $fs->get_area_files(
+        $context->id,
+        'assignsubmission_file',
+        $filearea,
+        $submission->id,
+        'itemid, filepath, filename',
+        false
+    );
     if (!$files) {
         $skipped[] = fullname($participant) . ' — ' . get_string('skip_nofiles', 'local_fiftheye');
         continue;
@@ -299,7 +318,7 @@ foreach ($participants as $participant) {
 
 echo html_writer::end_tag('ul');
 
-// ── What happened ───────────────────────────────────────────────────────────
+// What happened.
 echo $OUTPUT->notification(get_string('pushdone', 'local_fiftheye', $pushed), 'success');
 
 if ($rejected) {
@@ -314,8 +333,11 @@ if ($skipped) {
 $reviewurl = rtrim((string)get_config('local_fiftheye', 'baseurl'), '/') . '/batches/' . $runid;
 echo $OUTPUT->notification(get_string('nextsteps', 'local_fiftheye'), 'info');
 echo html_writer::div(
-    html_writer::link($reviewurl, get_string('openinfiftheye', 'local_fiftheye'),
-        ['class' => 'btn btn-primary', 'target' => '_blank', 'rel' => 'noopener'])
+    html_writer::link(
+        $reviewurl,
+        get_string('openinfiftheye', 'local_fiftheye'),
+        ['class' => 'btn btn-primary', 'target' => '_blank', 'rel' => 'noopener']
+    )
 );
 
 echo $OUTPUT->footer();

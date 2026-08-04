@@ -1,7 +1,18 @@
 <?php
-// This file is part of local_fiftheye — AI grading for Moodle assignments via FifthEye.
-
-namespace local_fiftheye;
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
  * Find what Moodle already knows, so the teacher is not asked to supply it again.
@@ -14,11 +25,15 @@ namespace local_fiftheye;
  * @copyright 2026 FifthEye
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+namespace local_fiftheye;
 
-defined('MOODLE_INTERNAL') || die();
-
+/**
+ * Find what Moodle already knows, so the teacher is not asked to supply it again.
+ *
+ * @copyright 2026 FifthEye
+ * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 class source {
-
     /** File areas on mod_assign that can legitimately hold a question paper. */
     const PAPER_AREAS = ['introattachment', 'intro'];
 
@@ -58,10 +73,12 @@ class source {
      */
     public static function question_file_by_id(\context_module $context, int $fileid): ?\stored_file {
         $file = get_file_storage()->get_file_by_id($fileid);
-        if (!$file
+        if (
+            !$file
             || (int)$file->get_contextid() !== (int)$context->id
             || $file->get_component() !== 'mod_assign'
-            || !in_array($file->get_filearea(), self::PAPER_AREAS, true)) {
+            || !in_array($file->get_filearea(), self::PAPER_AREAS, true)
+        ) {
             return null;
         }
         return $file;

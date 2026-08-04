@@ -1,11 +1,18 @@
 <?php
-// This file is part of local_fiftheye — AI grading for Moodle assignments via FifthEye.
-
-namespace local_fiftheye\task;
-
-use local_fiftheye\client;
-use local_fiftheye\api_exception;
-use local_fiftheye\source;
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
  * Poll open FifthEye runs and write approved grades into the gradebook.
@@ -19,12 +26,22 @@ use local_fiftheye\source;
  * @copyright 2026 FifthEye
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+namespace local_fiftheye\task;
 
-defined('MOODLE_INTERNAL') || die();
+use local_fiftheye\client;
+use local_fiftheye\api_exception;
+use local_fiftheye\source;
 
+/**
+ * Poll open FifthEye runs and write approved grades into the gradebook.
+ *
+ * @copyright 2026 FifthEye
+ * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 class poll extends \core\task\scheduled_task {
-
     /**
+     * Name shown on the scheduled tasks admin screen.
+     *
      * @return string
      */
     public function get_name(): string {
@@ -43,7 +60,7 @@ class poll extends \core\task\scheduled_task {
             return;
         }
 
-        // 'written' and 'failed' are terminal. Everything else is still worth a look.
+        // The states 'written' and 'failed' are terminal. Everything else is still worth a look.
         $runs = $DB->get_records_select(
             'local_fiftheye_run',
             'status <> :written AND status <> :failed',
@@ -98,7 +115,7 @@ class poll extends \core\task\scheduled_task {
             . '(' . ($body['completedItems'] ?? 0) . '/' . ($body['totalItems'] ?? 0) . ' graded).');
 
         if ($status !== 'approved') {
-            // review_pending is the interesting one: the teacher has to go and approve.
+            // Review_pending is the interesting one: the teacher has to go and approve.
             return;
         }
 
@@ -125,7 +142,7 @@ class poll extends \core\task\scheduled_task {
         require_once($CFG->dirroot . '/mod/assign/locallib.php');
         require_once($CFG->dirroot . '/mod/assign/externallib.php');
 
-        // save_grade does the whole job — assign grade record, feedback plugin, gradebook sync
+        // Save_grade does the whole job — assign grade record, feedback plugin, gradebook sync
         // and events — which is why it is worth depending on rather than reimplementing. But it
         // is a legacy-style external class, so fail loudly if a future Moodle moves it rather
         // than half-writing grades.
@@ -164,7 +181,7 @@ class poll extends \core\task\scheduled_task {
         }
         \core\session\manager::set_user($teacher);
 
-        // save_grade validates plugindata against the feedback subplugins that are *visible*
+        // Save_grade validates plugindata against the feedback subplugins that are *visible*
         // site-wide, so sending a comments payload to a site with assignfeedback_comments
         // disabled throws rather than degrading. Check once, then write scores either way —
         // a grade without a comment beats no grade at all.
@@ -182,7 +199,7 @@ class poll extends \core\task\scheduled_task {
                 . 'a plain score, so only feedback will be published. Switch it to simple direct grading.');
         }
 
-        /** @var int[] $stuck Users whose grade did not survive the write. */
+        // Users whose grade did not survive the write.
         $stuck = [];
 
         $written = json_decode((string)$run->written, true);
@@ -195,8 +212,10 @@ class poll extends \core\task\scheduled_task {
         // that writes none of them is not mistaken for a run that had nothing to write.
         $publishable = 0;
         foreach ($results as $r) {
-            if (($r['status'] ?? '') === 'completed' && isset($r['score'])
-                && (string)($r['externalSubmissionId'] ?? '') !== '' && (int)($r['externalUserId'] ?? 0)) {
+            if (
+                ($r['status'] ?? '') === 'completed' && isset($r['score'])
+                && (string)($r['externalSubmissionId'] ?? '') !== '' && (int)($r['externalUserId'] ?? 0)
+            ) {
                 $publishable++;
             }
         }
@@ -239,10 +258,10 @@ class poll extends \core\task\scheduled_task {
                 $cm->instance,
                 $userid,
                 $grade,
-                -1,      // current attempt
-                false,   // don't open a new attempt
-                '',      // leave marking workflow state alone
-                false,   // not a team grade
+                -1, // Current attempt.
+                false, // Do not open a new attempt.
+                '', // Leave marking workflow state alone.
+                false, // Not a team grade.
                 $plugindata
             );
 
