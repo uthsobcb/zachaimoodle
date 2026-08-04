@@ -60,20 +60,36 @@ if (!$client->is_configured()) {
     exit;
 }
 
+// The "check for grades now" action polls this assignment's runs on demand, so nobody has to wait out a
+// cron schedule they cannot see or wonder whether it is stuck.
+if (optional_param('check', 0, PARAM_BOOL)) {
+    require_sesskey();
+    // The task mtraces its progress, which belongs in a cron log rather than on a teacher's page;
+    // the refreshed status table below says everything they need.
+    ob_start();
+    (new \local_fiftheye\task\poll())->execute_for_cmid($cmid);
+    ob_end_clean();
+    redirect($url, get_string('checkeddone', 'local_fiftheye'), null, \core\output\notification::NOTIFY_INFO);
+}
+
+$baseurl = rtrim((string)get_config('local_fiftheye', 'baseurl'), '/');
+
 // Runs already pushed for this assignment.
 $existing = $DB->get_records('local_fiftheye_run', ['cmid' => $cmid], 'timecreated DESC');
 if ($existing) {
     $table = new html_table();
+    $table->attributes['class'] = 'generaltable';
     $table->head = [
         get_string('col_started', 'local_fiftheye'),
         get_string('col_status', 'local_fiftheye'),
         get_string('col_review', 'local_fiftheye'),
     ];
+    $anyopen = false;
     foreach ($existing as $run) {
         $review = html_writer::link(
-            new moodle_url(rtrim((string)get_config('local_fiftheye', 'baseurl'), '/') . '/batches/' . $run->runid),
+            new moodle_url($baseurl . '/batches/' . $run->runid),
             get_string('openinfiftheye', 'local_fiftheye'),
-            ['target' => '_blank', 'rel' => 'noopener']
+            ['target' => '_blank', 'rel' => 'noopener', 'class' => 'btn btn-sm btn-secondary']
         );
         // Whitelisted, not interpolated straight into get_string: FifthEye owns the status
         // vocabulary, and a new value it invents must not become a missing-string error here.
@@ -81,13 +97,46 @@ if ($existing) {
         $status = in_array($run->status, $known, true)
             ? get_string('status_' . $run->status, 'local_fiftheye')
             : s($run->status);
+
+        // A badge, so the one row that needs attention is findable without reading every row.
+        $tone = ['written' => 'success', 'failed' => 'danger', 'review_pending' => 'warning'];
+        $status = html_writer::tag('span', $status, [
+            'class' => 'badge badge-' . ($tone[$run->status] ?? 'info'),
+        ]);
         if ($run->lasterror) {
-            $status .= html_writer::tag('div', s($run->lasterror), ['class' => 'text-danger small']);
+            $status .= html_writer::tag('div', s($run->lasterror), ['class' => 'text-danger small mt-1']);
         }
-        $table->data[] = [userdate($run->timecreated), $status, $review];
+        if (!in_array($run->status, ['written', 'failed'], true)) {
+            $anyopen = true;
+        }
+        // A relative time beats a full timestamp for a table you glance at; the exact time is on
+        // hover for anyone who wants it.
+        $table->data[] = [
+            html_writer::tag(
+                'span',
+                get_string('timeago', 'local_fiftheye', format_time(time() - $run->timecreated)),
+                ['title' => userdate($run->timecreated)]
+            ),
+            $status,
+            $review,
+        ];
     }
     echo html_writer::tag('h3', get_string('previousruns', 'local_fiftheye'));
     echo html_writer::table($table);
+
+    if ($anyopen) {
+        // The button that removes the waiting. Only shown when something could actually change.
+        echo html_writer::div(
+            html_writer::link(
+                new moodle_url($url, ['check' => 1, 'sesskey' => sesskey()]),
+                get_string('checknow', 'local_fiftheye'),
+                ['class' => 'btn btn-secondary']
+            ) . ' ' . html_writer::tag('span', get_string('checknow_hint', 'local_fiftheye'), [
+                'class' => 'text-muted small ml-2',
+            ]),
+            'mb-4'
+        );
+    }
 }
 
 // The form, pre-filled from the assignment.
@@ -128,6 +177,49 @@ if ($blockers || !$data) {
         echo $OUTPUT->notification($blocker, 'error');
     }
     if (!$blockers) {
+        // Say what pressing the button will do, before it is pressed. Everything here was
+        // previously only discoverable afterwards, from the results.
+        [$willsend, $wontsend] = source::submission_counts($assign, $context);
+
+        if (!$willsend) {
+            echo $OUTPUT->notification(get_string('nothingtosend', 'local_fiftheye'), 'warning');
+        } else {
+            $summary = html_writer::tag('p', get_string('willsend', 'local_fiftheye', [
+                'send'  => $willsend,
+                'total' => $willsend + count($wontsend),
+            ]), ['class' => 'mb-1']);
+
+            if ($wontsend) {
+                // Named, not just counted: "2 skipped" invites a hunt for which two.
+                $summary .= html_writer::tag('p', get_string('wontsend', 'local_fiftheye', [
+                    'count' => count($wontsend),
+                    'names' => s(implode(', ', array_slice($wontsend, 0, 8)))
+                        . (count($wontsend) > 8 ? ', …' : ''),
+                ]), ['class' => 'text-muted small mb-1']);
+            }
+
+            // Credits, so a run cannot fail halfway for the one reason that is knowable up front.
+            try {
+                $ping = $client->ping();
+                $balance = (int)($ping['credits']['balance'] ?? 0);
+                $summary .= html_writer::tag('p', get_string(
+                    $balance >= $willsend ? 'creditsok' : 'creditsshort',
+                    'local_fiftheye',
+                    ['balance' => $balance, 'needed' => $willsend]
+                ), ['class' => ($balance >= $willsend ? 'text-muted' : 'text-danger') . ' small mb-0']);
+            } catch (api_exception $e) {
+                $summary .= html_writer::tag('p', s($e->getMessage()), ['class' => 'text-danger small mb-0']);
+            }
+
+            echo $OUTPUT->notification($summary, 'info');
+        }
+
+        // Grades written under marking workflow stay hidden until released. Cron used to be the
+        // only place this was mentioned, and no teacher reads a cron log.
+        if (!empty($assign->get_instance()->markingworkflow)) {
+            echo $OUTPUT->notification(get_string('warn_markingworkflow', 'local_fiftheye'), 'warning');
+        }
+
         $form->display();
     }
     echo $OUTPUT->footer();
@@ -241,7 +333,7 @@ $skipped = [];
 $rejected = [];
 
 echo html_writer::tag('h3', get_string('pushing', 'local_fiftheye'));
-echo html_writer::start_tag('ul');
+echo html_writer::start_tag('ul', ['class' => 'text-muted small']);
 
 foreach ($participants as $participant) {
     $submission = $assign->get_user_submission($participant->id, false);
@@ -321,23 +413,41 @@ echo html_writer::end_tag('ul');
 // What happened.
 echo $OUTPUT->notification(get_string('pushdone', 'local_fiftheye', $pushed), 'success');
 
-if ($rejected) {
-    echo html_writer::tag('h4', get_string('rejectedheading', 'local_fiftheye'));
-    echo html_writer::alist(array_map('s', $rejected));
-}
-if ($skipped) {
-    echo html_writer::tag('h4', get_string('skippedheading', 'local_fiftheye'));
-    echo html_writer::alist(array_map('s', $skipped));
-}
-
-$reviewurl = rtrim((string)get_config('local_fiftheye', 'baseurl'), '/') . '/batches/' . $runid;
-echo $OUTPUT->notification(get_string('nextsteps', 'local_fiftheye'), 'info');
+// The handoff. This is the only thing on the page the teacher must act on, so it leads — as three
+// numbered steps rather than a paragraph, because it spans two systems and that is the part
+// people get lost in.
+$reviewurl = $baseurl . '/batches/' . $runid;
+echo html_writer::start_div('card mb-4');
+echo html_writer::start_div('card-body');
+echo html_writer::tag('h4', get_string('nextstepsheading', 'local_fiftheye'), ['class' => 'card-title h5']);
+echo html_writer::alist([
+    get_string('nextstep1', 'local_fiftheye'),
+    get_string('nextstep2', 'local_fiftheye'),
+    get_string('nextstep3', 'local_fiftheye'),
+], ['class' => 'mb-3'], 'ol');
 echo html_writer::div(
-    html_writer::link(
-        $reviewurl,
-        get_string('openinfiftheye', 'local_fiftheye'),
-        ['class' => 'btn btn-primary', 'target' => '_blank', 'rel' => 'noopener']
+    html_writer::link($reviewurl, get_string('opentograde', 'local_fiftheye'), [
+        'class' => 'btn btn-primary',
+        'target' => '_blank',
+        'rel' => 'noopener',
+    ])
+    . ' '
+    . html_writer::link(
+        new moodle_url('/mod/assign/view.php', ['id' => $cmid, 'action' => 'grading']),
+        get_string('backtoassignment', 'local_fiftheye'),
+        ['class' => 'btn btn-secondary']
     )
 );
+echo html_writer::end_div();
+echo html_writer::end_div();
 
+// Anything that did not go, below the action — real information, but not what to do next.
+if ($rejected) {
+    echo html_writer::tag('h4', get_string('rejectedheading', 'local_fiftheye'), ['class' => 'h6']);
+    echo html_writer::alist(array_map('s', $rejected), ['class' => 'text-muted small']);
+}
+if ($skipped) {
+    echo html_writer::tag('h4', get_string('skippedheading', 'local_fiftheye'), ['class' => 'h6']);
+    echo html_writer::alist(array_map('s', $skipped), ['class' => 'text-muted small']);
+}
 echo $OUTPUT->footer();

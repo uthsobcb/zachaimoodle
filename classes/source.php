@@ -112,6 +112,45 @@ class source {
     }
 
     /**
+     * Who a push would actually send, and who it would pass over.
+     *
+     * Shown on the form so the outcome is visible before the button is pressed. Previously the
+     * only way to learn that half a class had not submitted was to send the other half first.
+     *
+     * @param \assign $assign
+     * @param \context_module $context
+     * @return array [int $sendable, string[] $skipped] — skipped entries read "Name — reason".
+     */
+    public static function submission_counts(\assign $assign, \context_module $context): array {
+        $fs = get_file_storage();
+        $sendable = 0;
+        $skipped = [];
+
+        foreach ($assign->list_participants(0, false) as $participant) {
+            $submission = $assign->get_user_submission($participant->id, false);
+            if (!$submission || $submission->status !== ASSIGN_SUBMISSION_STATUS_SUBMITTED) {
+                $skipped[] = fullname($participant) . ' — ' . get_string('skip_nosubmission', 'local_fiftheye');
+                continue;
+            }
+            $files = $fs->get_area_files(
+                $context->id,
+                'assignsubmission_file',
+                'submission_files',
+                $submission->id,
+                'id',
+                false
+            );
+            if (!$files) {
+                $skipped[] = fullname($participant) . ' — ' . get_string('skip_nofiles', 'local_fiftheye');
+                continue;
+            }
+            $sendable++;
+        }
+
+        return [$sendable, $skipped];
+    }
+
+    /**
      * Which advanced grading method the assignment uses, if any.
      *
      * This decides whether a grade can be published at all. When a rubric or marking guide is

@@ -68,6 +68,44 @@ class poll extends \core\task\scheduled_task {
         );
 
         mtrace('local_fiftheye: polling ' . count($runs) . ' open run(s).');
+        $this->poll_all($client, $runs);
+    }
+
+    /**
+     * Poll just one assignment's runs, right now.
+     *
+     * Backs the "Check for grades now" button. Cron runs every five minutes, and a teacher who
+     * has just pressed Approve should not have to wait it out or wonder whether anything is
+     * happening — waiting on a schedule you cannot see is the worst kind of waiting.
+     *
+     * @param int $cmid Course module id of the assignment.
+     * @return int How many runs were looked at.
+     */
+    public function execute_for_cmid(int $cmid): int {
+        global $DB;
+
+        $client = new client();
+        if (!$client->is_configured()) {
+            return 0;
+        }
+
+        $runs = $DB->get_records_select(
+            'local_fiftheye_run',
+            'cmid = :cmid AND status <> :written AND status <> :failed',
+            ['cmid' => $cmid, 'written' => 'written', 'failed' => 'failed']
+        );
+
+        $this->poll_all($client, $runs);
+        return count($runs);
+    }
+
+    /**
+     * Poll a set of runs, surviving a failure in any one of them.
+     *
+     * @param client $client
+     * @param array $runs Rows from local_fiftheye_run.
+     */
+    private function poll_all(client $client, array $runs) {
         foreach ($runs as $run) {
             try {
                 $this->poll_run($client, $run);
@@ -159,7 +197,8 @@ class poll extends \core\task\scheduled_task {
             return;
         }
 
-        $instance = $DB->get_record('assign', ['id' => $run->assignid], 'id, grade, markingworkflow', MUST_EXIST);
+        // The name field is here for the notification — without it the message reads "written to ".
+        $instance = $DB->get_record('assign', ['id' => $run->assignid], 'id, name, grade, markingworkflow', MUST_EXIST);
 
         // A negative `grade` is a scale id, not a maximum; 0 means the assignment is ungraded.
         // Either way there is no number to scale onto, and guessing would write nonsense into
@@ -316,13 +355,61 @@ class poll extends \core\task\scheduled_task {
 
         $DB->update_record('local_fiftheye_run', $run);
 
-        mtrace('local_fiftheye: run ' . $run->runid . ' wrote ' . (count($written) - $before)
+        $new = count($written) - $before;
+        mtrace('local_fiftheye: run ' . $run->runid . ' wrote ' . $new
             . ' new grade(s), ' . count($written) . '/' . $publishable . ' total.');
+
+        if ($new > 0) {
+            $this->notify_teacher($teacher, $cm, $instance, $new);
+        }
 
         if ($instance->markingworkflow) {
             // Grades written under marking workflow stay hidden until released, so a teacher
             // who does not know that will think nothing happened.
             mtrace('local_fiftheye: NOTE — marking workflow is on; grades stay hidden until released.');
+        }
+    }
+
+    /**
+     * Tell the teacher their grades have landed.
+     *
+     * Cron decides when this happens, and a teacher watching an unchanging page has no way to
+     * tell "not yet" from "broken". The link goes straight to the grading table, because that is
+     * where they were heading anyway.
+     *
+     * @param \stdClass $teacher Recipient — whoever pushed the run.
+     * @param \stdClass $cm Course module, for the link.
+     * @param \stdClass $instance The assign record, for its name.
+     * @param int $count How many grades were just written.
+     */
+    private function notify_teacher(\stdClass $teacher, \stdClass $cm, \stdClass $instance, int $count) {
+        $assignname = format_string($instance->name ?? '', true, ['context' => \context_module::instance($cm->id)]);
+        $args = (object)['count' => $count, 'assignment' => $assignname];
+
+        $gradingurl = new \moodle_url('/mod/assign/view.php', ['id' => $cm->id, 'action' => 'grading']);
+
+        $message = new \core\message\message();
+        $message->component = 'local_fiftheye';
+        $message->name = 'gradeswritten';
+        $message->userfrom = \core_user::get_noreply_user();
+        $message->userto = $teacher;
+        $message->subject = get_string('msg_gradeswritten_subject', 'local_fiftheye', $args);
+        $message->fullmessage = get_string('msg_gradeswritten_body', 'local_fiftheye', $args);
+        $message->fullmessageformat = FORMAT_PLAIN;
+        $message->fullmessagehtml = \html_writer::tag(
+            'p',
+            get_string('msg_gradeswritten_body', 'local_fiftheye', $args)
+        );
+        $message->smallmessage = get_string('msg_gradeswritten_subject', 'local_fiftheye', $args);
+        $message->notification = 1;
+        $message->contexturl = $gradingurl->out(false);
+        $message->contexturlname = get_string('msg_gradeswritten_link', 'local_fiftheye');
+
+        try {
+            message_send($message);
+        } catch (\Throwable $e) {
+            // A messaging failure must not undo a successful publish — the grades are already in.
+            mtrace('local_fiftheye: grades written but the notification failed: ' . $e->getMessage());
         }
     }
 

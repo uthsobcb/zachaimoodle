@@ -53,6 +53,34 @@ $string['rubricfrom_nothing'] = 'This assignment has no Moodle rubric or marking
 $string['rubric'] = 'Marking instructions';
 $string['rubric_help'] = 'How you want the work marked, in your own words. For example: "Score out of 10. 4 marks for the correct method, 4 for the working, 2 for presentation." FifthEye always scores out of 10 and this plugin scales that onto the assignment\'s maximum grade.';
 $string['pushbutton'] = 'Send submissions to FifthEye';
+
+// Said before the button is pressed, so nothing about the outcome is a surprise.
+$string['willsend'] = '<strong>{$a->send} of {$a->total} students</strong> will be sent for marking.';
+$string['wontsend'] = 'Not sent ({$a->count}): {$a->names}';
+$string['nothingtosend'] = 'No submitted files to send yet. Once students submit their work, come back here — nothing is sent, and nothing is charged, until then.';
+$string['creditsok'] = 'This will use {$a->needed} of your {$a->balance} FifthEye credits.';
+$string['creditsshort'] = 'Not enough credits: this needs {$a->needed} but only {$a->balance} are available. Top up in FifthEye first, or some students will be missed.';
+$string['warn_markingworkflow'] = 'This assignment uses marking workflow, so grades written here stay hidden from students until you release them (Grading action → Set marking workflow state). Everything else works normally.';
+
+// The handoff to FifthEye and back, which spans two systems and is where people get lost.
+$string['nextstepsheading'] = 'What happens next';
+$string['nextstep1'] = 'Open the run in FifthEye and press <strong>Start grading</strong>. This is the point credits are spent.';
+$string['nextstep2'] = 'Review the marks — every score is yours to change — then press <strong>Approve &amp; release</strong>.';
+$string['nextstep3'] = 'Grades appear in this gradebook within a few minutes. You will get a notification, so there is no need to keep checking.';
+$string['opentograde'] = 'Open in FifthEye to grade';
+$string['backtoassignment'] = 'Back to the assignment';
+
+// Removes the wait on cron.
+$string['checknow'] = 'Check for grades now';
+$string['checknow_hint'] = 'Already approved in FifthEye? This fetches the grades immediately instead of waiting for the next check.';
+$string['checkeddone'] = 'Checked FifthEye. Any approved grades have been written — the status below is up to date.';
+$string['timeago'] = '{$a} ago';
+
+// Notification sent when grades land, so the teacher does not have to watch for them.
+$string['messageprovider:gradeswritten'] = 'FifthEye grades written to the gradebook';
+$string['msg_gradeswritten_subject'] = '{$a->count} FifthEye grade(s) written to {$a->assignment}';
+$string['msg_gradeswritten_body'] = 'FifthEye grades you approved have been written into the gradebook for "{$a->assignment}" — {$a->count} student(s). Open the assignment to see them.';
+$string['msg_gradeswritten_link'] = 'View the grades';
 $string['pushing'] = 'Sending submissions';
 $string['pushedpages'] = 'sent ({$a} page(s))';
 $string['alreadypushed'] = 'already sent, skipped';
