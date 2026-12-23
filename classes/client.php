@@ -15,17 +15,18 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * HTTP client for the FifthEye LMS plugin API (`/api/lms/v1`).
+ * HTTP client for the Zachai LMS plugin API (`/api/lms/v1`).
  *
  * The direction of travel is one-way: this plugin pushes submissions and polls for approved
- * grades. FifthEye never calls back into Moodle, so there is no web service to enable, no token
- * to mint and no callback URL to expose. See docs/LMS-PLUGIN-API.md in the FifthEye repo.
+ * grades. Zachai never calls back into Moodle, so there is no web service to enable, no token
+ * to mint and no callback URL to expose. See docs/LMS-PLUGIN-API.md in the Zachai repo.
  *
- * @package   local_fiftheye
- * @copyright 2026 FifthEye
+ * @package   local_zachai
+ * @copyright 2026 Zachai
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-namespace local_fiftheye;
+
+namespace local_zachai;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -33,9 +34,9 @@ global $CFG;
 require_once($CFG->libdir . '/filelib.php');
 
 /**
- * HTTP client for the FifthEye LMS plugin API (`/api/lms/v1`).
+ * HTTP client for the Zachai LMS plugin API (`/api/lms/v1`).
  *
- * @copyright 2026 FifthEye
+ * @copyright 2026 Zachai
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class client {
@@ -52,8 +53,8 @@ class client {
      * @param string|null $apikey Override for tests; defaults to the site setting.
      */
     public function __construct(?string $baseurl = null, ?string $apikey = null) {
-        $this->baseurl = rtrim($baseurl ?? (string)get_config('local_fiftheye', 'baseurl'), '/');
-        $this->apikey = trim($apikey ?? (string)get_config('local_fiftheye', 'apikey'));
+        $this->baseurl = rtrim($baseurl ?? (string)get_config('local_zachai', 'baseurl'), '/');
+        $this->apikey = trim($apikey ?? (string)get_config('local_zachai', 'apikey'));
     }
 
     /**
@@ -98,7 +99,7 @@ class client {
      * a serverless request body on its own.
      *
      * @param string $runid
-     * @param string $externaluserid       Moodle user id, as an opaque string to FifthEye.
+     * @param string $externaluserid       Moodle user id, as an opaque string to Zachai.
      * @param string $externalsubmissionid Moodle submission id.
      * @param int    $attempt
      * @param array  $files                List of ['filename' => …, 'contentBase64' => …].
@@ -120,7 +121,7 @@ class client {
     }
 
     /**
-     * Poll a run. `results` stays null until a teacher approves in FifthEye — a plugin cannot
+     * Poll a run. `results` stays null until a teacher approves in Zachai — a plugin cannot
      * write an unreviewed AI score into a real gradebook, by design.
      *
      * @param string $runid
@@ -146,7 +147,7 @@ class client {
      */
     private function request(string $method, string $path, ?array $body = null): array {
         if (!$this->is_configured()) {
-            throw new api_exception(0, 'not_configured', get_string('notconfigured', 'local_fiftheye'));
+            throw new api_exception(0, 'not_configured', get_string('notconfigured', 'local_zachai'));
         }
 
         $curl = new \curl();
@@ -191,15 +192,15 @@ class client {
         // Moodle's cURL security helper blocks private address ranges by default (127.0.0.0/8,
         // 192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12 and the literal `localhost`) as SSRF
         // protection. When it fires it returns its message *as the response body* with no HTTP
-        // status — so without this branch a self-hosted FifthEye reads as "invalid response"
+        // status — so without this branch a self-hosted Zachai reads as "invalid response"
         // and the admin has nothing to go on.
         if ($status === 0 && is_string($raw) && stripos($raw, 'blocked') !== false) {
-            throw new api_exception(0, 'url_blocked', get_string('err_urlblocked', 'local_fiftheye'));
+            throw new api_exception(0, 'url_blocked', get_string('err_urlblocked', 'local_zachai'));
         }
 
         $decoded = json_decode((string)$raw, true);
         if (!is_array($decoded)) {
-            // A non-JSON body means a proxy or an error page, not FifthEye. Show a snippet —
+            // A non-JSON body means a proxy or an error page, not Zachai. Show a snippet —
             // "invalid response" alone is impossible to diagnose from a support ticket.
             throw new api_exception($status, 'invalid_response', s(substr((string)$raw, 0, 200)));
         }
@@ -217,13 +218,13 @@ class client {
     }
 
     /**
-     * Scale a FifthEye score onto the assignment's own maximum.
+     * Scale a Zachai score onto the assignment's own maximum.
      *
      * Clamped before scaling: a malformed score must not write a negative or over-max grade into
-     * a real gradebook. Static and pure so tests/local_fiftheye_scale_test.php can hit it.
+     * a real gradebook. Static and pure so tests/local_zachai_scale_test.php can hit it.
      *
-     * @param float $score Points earned on the FifthEye scale.
-     * @param float $outof FifthEye's denominator (10 today).
+     * @param float $score Points earned on the Zachai scale.
+     * @param float $outof Zachai's denominator (10 today).
      * @param float $max   The assignment's maximum grade.
      * @return float
      */

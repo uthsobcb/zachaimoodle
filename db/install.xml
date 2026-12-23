@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<XMLDB PATH="local/fiftheye/db" VERSION="20260729" COMMENT="Tracking for FifthEye grading runs."
+<XMLDB PATH="local/zachai/db" VERSION="20260729" COMMENT="Tracking for Zachai grading runs."
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:noNamespaceSchemaLocation="../../../lib/xmldb/xmldb.xsd"
 >
   <TABLES>
-    <TABLE NAME="local_fiftheye_run" COMMENT="One FifthEye grading run per push of an assignment.">
+    <TABLE NAME="local_zachai_run" COMMENT="One Zachai grading run per push of an assignment.">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="courseid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="cmid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="Course module id of the assignment."/>
         <FIELD NAME="assignid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="runid" TYPE="char" LENGTH="64" NOTNULL="true" SEQUENCE="false" COMMENT="FifthEye run id."/>
-        <FIELD NAME="status" TYPE="char" LENGTH="32" NOTNULL="true" DEFAULT="awaiting_submissions" SEQUENCE="false" COMMENT="Last status seen from FifthEye, plus the local terminal state 'written'."/>
+        <FIELD NAME="runid" TYPE="char" LENGTH="64" NOTNULL="true" SEQUENCE="false" COMMENT="Zachai run id."/>
+        <FIELD NAME="status" TYPE="char" LENGTH="32" NOTNULL="true" DEFAULT="awaiting_submissions" SEQUENCE="false" COMMENT="Last status seen from Zachai, plus the local terminal state 'written'."/>
         <FIELD NAME="pushedby" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="Teacher who pushed; grades are written as this user so capability checks stay honest."/>
         <FIELD NAME="rubric" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Marking instructions used, so the next push of this assignment pre-fills instead of asking again."/>
         <FIELD NAME="written" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON array of externalSubmissionIds already written, so a re-poll cannot re-notify students."/>

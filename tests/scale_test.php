@@ -14,22 +14,22 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
-namespace local_fiftheye;
+namespace local_zachai;
 
 /**
  * The one piece of arithmetic in this plugin that writes a number into somebody's real
  * gradebook. Everything else is plumbing; this is the part that must not be wrong.
  *
- *   vendor/bin/phpunit local/fiftheye/tests/scale_test.php
+ *   vendor/bin/phpunit local/zachai/tests/scale_test.php
  *
- * @package   local_fiftheye
- * @copyright 2026 FifthEye
+ * @package   local_zachai
+ * @copyright 2026 Zachai
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers    \local_fiftheye\client::scale_grade
+ * @covers    \local_zachai\client::scale_grade
  */
 final class scale_test extends \advanced_testcase {
     public function test_scales_onto_the_assignment_maximum(): void {
-        // FifthEye always scores out of 10; the assignment decides the real maximum.
+        // Zachai always scores out of 10; the assignment decides the real maximum.
         $this->assertEquals(70.0, client::scale_grade(7, 10, 100));
         $this->assertEquals(17.5, client::scale_grade(7, 10, 25));
         $this->assertEquals(0.0, client::scale_grade(0, 10, 100));

@@ -17,16 +17,16 @@
 /**
  * Plugin version and requirements.
  *
- * @package   local_fiftheye
- * @copyright 2026 FifthEye
+ * @package   local_zachai
+ * @copyright 2026 Zachai
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 defined('MOODLE_INTERNAL') || die();
 
-$plugin->component = 'local_fiftheye';
-$plugin->version   = 2026072902;
-// Moodle 4.1 LTS. Nothing here needs anything newer, and 4.1 is what schools actually run.
-$plugin->requires  = 2022112800;
-$plugin->maturity  = MATURITY_ALPHA;
-$plugin->release   = '0.1.0';
+$plugin->component = 'local_zachai';
+$plugin->version   = 2026122400;
+$plugin->requires  = 2024100700; // Moodle 4.5 LTS.
+$plugin->supported = [405, 503];
+$plugin->maturity  = MATURITY_BETA;
+$plugin->release   = '0.2.0';

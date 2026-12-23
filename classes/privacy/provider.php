@@ -21,11 +21,12 @@
  * important half: a school has to be able to answer "where does my child's work go?" from the
  * privacy registry, not from a support ticket.
  *
- * @package   local_fiftheye
- * @copyright 2026 FifthEye
+ * @package   local_zachai
+ * @copyright 2026 Zachai
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-namespace local_fiftheye\privacy;
+
+namespace local_zachai\privacy;
 
 use core_privacy\local\metadata\collection;
 use core_privacy\local\request\approved_contextlist;
@@ -37,7 +38,7 @@ use core_privacy\local\request\writer;
 /**
  * Privacy metadata and subject-access support.
  *
- * @copyright 2026 FifthEye
+ * @copyright 2026 Zachai
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class provider implements
@@ -51,16 +52,16 @@ class provider implements
      * @return collection
      */
     public static function get_metadata(collection $collection): collection {
-        $collection->add_database_table('local_fiftheye_run', [
-            'pushedby' => 'privacy:metadata:local_fiftheye_run:pushedby',
-            'written'  => 'privacy:metadata:local_fiftheye_run:written',
-        ], 'privacy:metadata:local_fiftheye_run');
+        $collection->add_database_table('local_zachai_run', [
+            'pushedby' => 'privacy:metadata:local_zachai_run:pushedby',
+            'written'  => 'privacy:metadata:local_zachai_run:written',
+        ], 'privacy:metadata:local_zachai_run');
 
         // The part that matters: submitted files and a student reference go off-site.
-        $collection->add_external_location_link('fiftheye', [
-            'userid'     => 'privacy:metadata:fiftheye:userid',
-            'submission' => 'privacy:metadata:fiftheye:submission',
-        ], 'privacy:metadata:fiftheye');
+        $collection->add_external_location_link('zachai', [
+            'userid'     => 'privacy:metadata:zachai:userid',
+            'submission' => 'privacy:metadata:zachai:submission',
+        ], 'privacy:metadata:zachai');
 
         return $collection;
     }
@@ -75,7 +76,7 @@ class provider implements
         $contextlist = new contextlist();
         $contextlist->add_from_sql(
             "SELECT ctx.id
-               FROM {local_fiftheye_run} r
+               FROM {local_zachai_run} r
                JOIN {course_modules} cm ON cm.id = r.cmid
                JOIN {context} ctx ON ctx.instanceid = cm.id AND ctx.contextlevel = :modulelevel
               WHERE r.pushedby = :userid",
@@ -96,7 +97,7 @@ class provider implements
         }
         $userlist->add_from_sql(
             'pushedby',
-            'SELECT pushedby FROM {local_fiftheye_run} WHERE cmid = :cmid',
+            'SELECT pushedby FROM {local_zachai_run} WHERE cmid = :cmid',
             ['cmid' => $context->instanceid]
         );
     }
@@ -114,7 +115,7 @@ class provider implements
             if (!$context instanceof \context_module) {
                 continue;
             }
-            $runs = $DB->get_records('local_fiftheye_run', ['cmid' => $context->instanceid, 'pushedby' => $userid]);
+            $runs = $DB->get_records('local_zachai_run', ['cmid' => $context->instanceid, 'pushedby' => $userid]);
             if (!$runs) {
                 continue;
             }
@@ -127,7 +128,7 @@ class provider implements
                 ];
             }
             writer::with_context($context)->export_data(
-                [get_string('pluginname', 'local_fiftheye')],
+                [get_string('pluginname', 'local_zachai')],
                 (object)['runs' => $export]
             );
         }
@@ -136,7 +137,7 @@ class provider implements
     /**
      * Delete every run recorded in a context.
      *
-     * Note this deletes only Moodle's bookkeeping. Work already sent to FifthEye is deleted
+     * Note this deletes only Moodle's bookkeeping. Work already sent to Zachai is deleted
      * there, by the account that owns it — which is what the external-location declaration above
      * is telling the site admin.
      *
@@ -145,7 +146,7 @@ class provider implements
     public static function delete_data_for_all_users_in_context(\context $context) {
         global $DB;
         if ($context instanceof \context_module) {
-            $DB->delete_records('local_fiftheye_run', ['cmid' => $context->instanceid]);
+            $DB->delete_records('local_zachai_run', ['cmid' => $context->instanceid]);
         }
     }
 
@@ -159,7 +160,7 @@ class provider implements
         $userid = $contextlist->get_user()->id;
         foreach ($contextlist->get_contexts() as $context) {
             if ($context instanceof \context_module) {
-                $DB->delete_records('local_fiftheye_run', ['cmid' => $context->instanceid, 'pushedby' => $userid]);
+                $DB->delete_records('local_zachai_run', ['cmid' => $context->instanceid, 'pushedby' => $userid]);
             }
         }
     }
@@ -181,6 +182,6 @@ class provider implements
         }
         [$insql, $params] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED);
         $params['cmid'] = $context->instanceid;
-        $DB->delete_records_select('local_fiftheye_run', "cmid = :cmid AND pushedby {$insql}", $params);
+        $DB->delete_records_select('local_zachai_run', "cmid = :cmid AND pushedby {$insql}", $params);
     }
 }

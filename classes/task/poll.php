@@ -15,27 +15,28 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Poll open FifthEye runs and write approved grades into the gradebook.
+ * Poll open Zachai runs and write approved grades into the gradebook.
  *
- * Nothing is written until FifthEye reports `status: approved`, which only happens after a
- * teacher has reviewed the marks in FifthEye and pressed Approve. That gate is FifthEye's, not
+ * Nothing is written until Zachai reports `status: approved`, which only happens after a
+ * teacher has reviewed the marks in Zachai and pressed Approve. That gate is Zachai's, not
  * ours — an unapproved run answers `results: null`, so there is nothing here to write even if
  * this task wanted to.
  *
- * @package   local_fiftheye
- * @copyright 2026 FifthEye
+ * @package   local_zachai
+ * @copyright 2026 Zachai
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-namespace local_fiftheye\task;
 
-use local_fiftheye\client;
-use local_fiftheye\api_exception;
-use local_fiftheye\source;
+namespace local_zachai\task;
+
+use local_zachai\client;
+use local_zachai\api_exception;
+use local_zachai\source;
 
 /**
- * Poll open FifthEye runs and write approved grades into the gradebook.
+ * Poll open Zachai runs and write approved grades into the gradebook.
  *
- * @copyright 2026 FifthEye
+ * @copyright 2026 Zachai
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class poll extends \core\task\scheduled_task {
@@ -45,7 +46,7 @@ class poll extends \core\task\scheduled_task {
      * @return string
      */
     public function get_name(): string {
-        return get_string('task_poll', 'local_fiftheye');
+        return get_string('task_poll', 'local_zachai');
     }
 
     /**
@@ -56,18 +57,18 @@ class poll extends \core\task\scheduled_task {
 
         $client = new client();
         if (!$client->is_configured()) {
-            mtrace('local_fiftheye: no API key configured, nothing to poll.');
+            mtrace('local_zachai: no API key configured, nothing to poll.');
             return;
         }
 
         // The states 'written' and 'failed' are terminal. Everything else is still worth a look.
         $runs = $DB->get_records_select(
-            'local_fiftheye_run',
+            'local_zachai_run',
             'status <> :written AND status <> :failed',
             ['written' => 'written', 'failed' => 'failed']
         );
 
-        mtrace('local_fiftheye: polling ' . count($runs) . ' open run(s).');
+        mtrace('local_zachai: polling ' . count($runs) . ' open run(s).');
         $this->poll_all($client, $runs);
     }
 
@@ -90,7 +91,7 @@ class poll extends \core\task\scheduled_task {
         }
 
         $runs = $DB->get_records_select(
-            'local_fiftheye_run',
+            'local_zachai_run',
             'cmid = :cmid AND status <> :written AND status <> :failed',
             ['cmid' => $cmid, 'written' => 'written', 'failed' => 'failed']
         );
@@ -103,7 +104,7 @@ class poll extends \core\task\scheduled_task {
      * Poll a set of runs, surviving a failure in any one of them.
      *
      * @param client $client
-     * @param array $runs Rows from local_fiftheye_run.
+     * @param array $runs Rows from local_zachai_run.
      */
     private function poll_all(client $client, array $runs) {
         foreach ($runs as $run) {
@@ -112,17 +113,17 @@ class poll extends \core\task\scheduled_task {
             } catch (\Throwable $e) {
                 // One broken run must not stop the others — a whole cron pass failing because of
                 // a single deleted assignment is how a pilot silently stops working.
-                mtrace('local_fiftheye: run ' . $run->runid . ' failed: ' . $e->getMessage());
+                mtrace('local_zachai: run ' . $run->runid . ' failed: ' . $e->getMessage());
                 $this->record_error($run, $e->getMessage());
             }
         }
     }
 
     /**
-     * Poll one run, and write its grades if FifthEye has released them.
+     * Poll one run, and write its grades if Zachai has released them.
      *
      * @param client $client
-     * @param object $run Row from local_fiftheye_run.
+     * @param object $run Row from local_zachai_run.
      */
     private function poll_run(client $client, object $run) {
         global $DB;
@@ -130,13 +131,13 @@ class poll extends \core\task\scheduled_task {
         try {
             $body = $client->get_run($run->runid);
         } catch (api_exception $e) {
-            // A 404 means the run is gone from FifthEye — deleted, or the key was rotated to a
+            // A 404 means the run is gone from Zachai — deleted, or the key was rotated to a
             // different install. Nothing will ever arrive, so stop asking.
             if ($e->httpstatus === 404) {
                 $run->status = 'failed';
-                $run->lasterror = 'run_not_found in FifthEye';
+                $run->lasterror = 'run_not_found in Zachai';
                 $run->timemodified = time();
-                $DB->update_record('local_fiftheye_run', $run);
+                $DB->update_record('local_zachai_run', $run);
                 return;
             }
             throw $e;
@@ -146,10 +147,10 @@ class poll extends \core\task\scheduled_task {
         if ($status !== $run->status) {
             $run->status = $status;
             $run->timemodified = time();
-            $DB->update_record('local_fiftheye_run', $run);
+            $DB->update_record('local_zachai_run', $run);
         }
 
-        mtrace("local_fiftheye: run {$run->runid} is {$status} "
+        mtrace("local_zachai: run {$run->runid} is {$status} "
             . '(' . ($body['completedItems'] ?? 0) . '/' . ($body['totalItems'] ?? 0) . ' graded).');
 
         if ($status !== 'approved') {
@@ -160,7 +161,7 @@ class poll extends \core\task\scheduled_task {
         $results = $body['results'] ?? null;
         if (!is_array($results)) {
             // Approved with no results is a contract violation, not a transient state.
-            throw new \moodle_exception('apierror', 'local_fiftheye', '', (object)[
+            throw new \moodle_exception('apierror', 'local_zachai', '', (object)[
                 'status' => 200, 'code' => 'approved_without_results', 'detail' => '',
             ]);
         }
@@ -172,7 +173,7 @@ class poll extends \core\task\scheduled_task {
      * Write an approved run's scores into the assignment's gradebook.
      *
      * @param object $run
-     * @param array  $results Frozen snapshot from FifthEye.
+     * @param array  $results Frozen snapshot from Zachai.
      */
     private function write_grades(object $run, array $results) {
         global $DB, $CFG;
@@ -226,7 +227,7 @@ class poll extends \core\task\scheduled_task {
         // a grade without a comment beats no grade at all.
         $cancomment = !get_config('assignfeedback_comments', 'disabled');
         if (!$cancomment) {
-            mtrace('local_fiftheye: assignfeedback_comments is disabled site-wide; writing scores without feedback.');
+            mtrace('local_zachai: assignfeedback_comments is disabled site-wide; writing scores without feedback.');
         }
 
         // An assignment using a rubric or marking guide takes its grade from the criteria, not
@@ -234,7 +235,7 @@ class poll extends \core\task\scheduled_task {
         // rather than reporting two dozen mysterious per-student failures.
         $advanced = source::advanced_grading_method(\context_module::instance($run->cmid));
         if ($advanced) {
-            mtrace("local_fiftheye: WARNING — this assignment grades by {$advanced}. Moodle will discard "
+            mtrace("local_zachai: WARNING — this assignment grades by {$advanced}. Moodle will discard "
                 . 'a plain score, so only feedback will be published. Switch it to simple direct grading.');
         }
 
@@ -272,7 +273,7 @@ class poll extends \core\task\scheduled_task {
                 continue;
             }
             // A failed or unscored item has nothing to write. It stays unwritten so a later
-            // re-grade in FifthEye can still be published by a fresh run.
+            // re-grade in Zachai can still be published by a fresh run.
             if (($result['status'] ?? '') !== 'completed' || !isset($result['score'])) {
                 continue;
             }
@@ -318,13 +319,13 @@ class poll extends \core\task\scheduled_task {
 
             if ($stored === false || (float)$stored < 0 || abs((float)$stored - $grade) > 0.01) {
                 $stuck[] = $userid;
-                mtrace("local_fiftheye:   FAILED for user {$userid}: asked for {$grade}, Moodle stored "
+                mtrace("local_zachai:   FAILED for user {$userid}: asked for {$grade}, Moodle stored "
                     . ($stored === false ? 'nothing' : $stored) . '.');
                 continue;
             }
 
             $written[] = $submissionid;
-            mtrace("local_fiftheye:   wrote {$grade}/{$instance->grade} for user {$userid} (verified).");
+            mtrace("local_zachai:   wrote {$grade}/{$instance->grade} for user {$userid} (verified).");
         }
 
         $run->written = json_encode(array_values($written));
@@ -340,8 +341,8 @@ class poll extends \core\task\scheduled_task {
             // Not retryable: it will fail identically until the assignment's grading method
             // changes, so say what to do instead of looping every five minutes.
             $run->status = 'failed';
-            $run->lasterror = get_string('err_advancedgrading', 'local_fiftheye', $advanced);
-            mtrace('local_fiftheye: ' . $run->lasterror);
+            $run->lasterror = get_string('err_advancedgrading', 'local_zachai', $advanced);
+            mtrace('local_zachai: ' . $run->lasterror);
         } else {
             $run->lasterror = sprintf(
                 'wrote %d of %d approved grades (%d rejected by Moodle, %s); will retry',
@@ -350,13 +351,13 @@ class poll extends \core\task\scheduled_task {
                 count($stuck),
                 $stuck ? 'users ' . implode(',', $stuck) : 'none attributable to a student'
             );
-            mtrace('local_fiftheye: ' . $run->lasterror);
+            mtrace('local_zachai: ' . $run->lasterror);
         }
 
-        $DB->update_record('local_fiftheye_run', $run);
+        $DB->update_record('local_zachai_run', $run);
 
         $new = count($written) - $before;
-        mtrace('local_fiftheye: run ' . $run->runid . ' wrote ' . $new
+        mtrace('local_zachai: run ' . $run->runid . ' wrote ' . $new
             . ' new grade(s), ' . count($written) . '/' . $publishable . ' total.');
 
         if ($new > 0) {
@@ -366,7 +367,7 @@ class poll extends \core\task\scheduled_task {
         if ($instance->markingworkflow) {
             // Grades written under marking workflow stay hidden until released, so a teacher
             // who does not know that will think nothing happened.
-            mtrace('local_fiftheye: NOTE — marking workflow is on; grades stay hidden until released.');
+            mtrace('local_zachai: NOTE — marking workflow is on; grades stay hidden until released.');
         }
     }
 
@@ -389,27 +390,27 @@ class poll extends \core\task\scheduled_task {
         $gradingurl = new \moodle_url('/mod/assign/view.php', ['id' => $cm->id, 'action' => 'grading']);
 
         $message = new \core\message\message();
-        $message->component = 'local_fiftheye';
+        $message->component = 'local_zachai';
         $message->name = 'gradeswritten';
         $message->userfrom = \core_user::get_noreply_user();
         $message->userto = $teacher;
-        $message->subject = get_string('msg_gradeswritten_subject', 'local_fiftheye', $args);
-        $message->fullmessage = get_string('msg_gradeswritten_body', 'local_fiftheye', $args);
+        $message->subject = get_string('msg_gradeswritten_subject', 'local_zachai', $args);
+        $message->fullmessage = get_string('msg_gradeswritten_body', 'local_zachai', $args);
         $message->fullmessageformat = FORMAT_PLAIN;
         $message->fullmessagehtml = \html_writer::tag(
             'p',
-            get_string('msg_gradeswritten_body', 'local_fiftheye', $args)
+            get_string('msg_gradeswritten_body', 'local_zachai', $args)
         );
-        $message->smallmessage = get_string('msg_gradeswritten_subject', 'local_fiftheye', $args);
+        $message->smallmessage = get_string('msg_gradeswritten_subject', 'local_zachai', $args);
         $message->notification = 1;
         $message->contexturl = $gradingurl->out(false);
-        $message->contexturlname = get_string('msg_gradeswritten_link', 'local_fiftheye');
+        $message->contexturlname = get_string('msg_gradeswritten_link', 'local_zachai');
 
         try {
             message_send($message);
         } catch (\Throwable $e) {
             // A messaging failure must not undo a successful publish — the grades are already in.
-            mtrace('local_fiftheye: grades written but the notification failed: ' . $e->getMessage());
+            mtrace('local_zachai: grades written but the notification failed: ' . $e->getMessage());
         }
     }
 
@@ -423,6 +424,6 @@ class poll extends \core\task\scheduled_task {
         global $DB;
         $run->lasterror = \core_text::substr($message, 0, 1000);
         $run->timemodified = time();
-        $DB->update_record('local_fiftheye_run', $run);
+        $DB->update_record('local_zachai_run', $run);
     }
 }

@@ -17,20 +17,20 @@
 /**
  * Navigation hook: put the entry point where a teacher is already standing.
  *
- * @package   local_fiftheye
- * @copyright 2026 FifthEye
+ * @package   local_zachai
+ * @copyright 2026 Zachai
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 /**
- * Add "Grade with FifthEye" to an assignment's settings menu.
+ * Add "Grade with Zachai" to an assignment's settings menu.
  *
  * Without this the teacher has to know a URL, which in practice means the plugin never gets used.
  *
  * @param settings_navigation $settingsnav
  * @param context $context
  */
-function local_fiftheye_extend_settings_navigation(settings_navigation $settingsnav, context $context) {
+function local_zachai_extend_settings_navigation(settings_navigation $settingsnav, context $context) {
     global $PAGE;
 
     if (!$context instanceof context_module) {
@@ -43,7 +43,7 @@ function local_fiftheye_extend_settings_navigation(settings_navigation $settings
     if (!$cm || $cm->modname !== 'assign') {
         return;
     }
-    if (!has_capability('local/fiftheye:push', $context)) {
+    if (!has_capability('local/zachai:push', $context)) {
         return;
     }
 
@@ -55,11 +55,11 @@ function local_fiftheye_extend_settings_navigation(settings_navigation $settings
     }
 
     $node->add(
-        get_string('pushheading', 'local_fiftheye'),
-        new moodle_url('/local/fiftheye/push.php', ['cmid' => $cm->id]),
+        get_string('pushheading', 'local_zachai'),
+        new moodle_url('/local/zachai/push.php', ['cmid' => $cm->id]),
         navigation_node::TYPE_SETTING,
         null,
-        'local_fiftheye_push',
+        'local_zachai_push',
         new pix_icon('i/grades', '')
     );
 }

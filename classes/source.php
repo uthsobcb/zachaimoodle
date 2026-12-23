@@ -21,16 +21,17 @@
  * set up a Moodle rubric or marking guide then the marking criteria exist too. Asking for both a
  * second time is friction we invented, not a constraint of the API.
  *
- * @package   local_fiftheye
- * @copyright 2026 FifthEye
+ * @package   local_zachai
+ * @copyright 2026 Zachai
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-namespace local_fiftheye;
+
+namespace local_zachai;
 
 /**
  * Find what Moodle already knows, so the teacher is not asked to supply it again.
  *
- * @copyright 2026 FifthEye
+ * @copyright 2026 Zachai
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class source {
@@ -38,7 +39,7 @@ class source {
     const PAPER_AREAS = ['introattachment', 'intro'];
 
     /**
-     * Files already attached to this assignment that FifthEye could grade against.
+     * Files already attached to this assignment that Zachai could grade against.
      *
      * @param \context_module $context
      * @return \stored_file[] keyed by file id, newest area first.
@@ -129,7 +130,7 @@ class source {
         foreach ($assign->list_participants(0, false) as $participant) {
             $submission = $assign->get_user_submission($participant->id, false);
             if (!$submission || $submission->status !== ASSIGN_SUBMISSION_STATUS_SUBMITTED) {
-                $skipped[] = fullname($participant) . ' — ' . get_string('skip_nosubmission', 'local_fiftheye');
+                $skipped[] = fullname($participant) . ' — ' . get_string('skip_nosubmission', 'local_zachai');
                 continue;
             }
             $files = $fs->get_area_files(
@@ -141,7 +142,7 @@ class source {
                 false
             );
             if (!$files) {
-                $skipped[] = fullname($participant) . ' — ' . get_string('skip_nofiles', 'local_fiftheye');
+                $skipped[] = fullname($participant) . ' — ' . get_string('skip_nofiles', 'local_zachai');
                 continue;
             }
             $sendable++;
@@ -155,7 +156,7 @@ class source {
      *
      * This decides whether a grade can be published at all. When a rubric or marking guide is
      * active, assign takes the grade from the criteria filling and discards a plain number —
-     * it stores -1 and the gradebook stays empty. FifthEye returns one overall score, so there
+     * it stores -1 and the gradebook stays empty. Zachai returns one overall score, so there
      * is nothing to fill criteria with.
      *
      * @param \context_module $context
@@ -240,8 +241,8 @@ class source {
     private static function rubric_from_last_run(int $cmid): string {
         global $DB;
         $rubric = $DB->get_field_sql(
-            'SELECT rubric FROM {local_fiftheye_run}
-              WHERE cmid = ? AND rubric IS NOT NULL AND ' . $DB->sql_isnotempty('local_fiftheye_run', 'rubric', false, false) . '
+            'SELECT rubric FROM {local_zachai_run}
+              WHERE cmid = ? AND rubric IS NOT NULL AND ' . $DB->sql_isnotempty('local_zachai_run', 'rubric', false, false) . '
            ORDER BY timecreated DESC',
             [$cmid],
             IGNORE_MULTIPLE

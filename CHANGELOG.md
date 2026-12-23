@@ -1,8 +1,21 @@
 # Changelog
 
-All notable changes to `local_fiftheye`. Format follows
+All notable changes to `local_zachai`. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are the plugin's
 `$plugin->release`, with the `$plugin->version` date stamp in brackets.
+
+## [0.2.0] — 2026-12-24 (2026122400)
+
+First version for Moodle Marketplace.
+
+### Changed
+
+- FifthEye is now Zachai, so the plugin is `local_zachai` and talks to `https://www.zachai.co`.
+  Moodle treats this as a new plugin: a site that tried `local_fiftheye` removes it and installs
+  this one.
+- The credits a class needs are shown correctly. It said 1 for each student, and it is 2.
+- **Check for grades now** and **Cancel** no longer print a warning on sites with debugging on.
+- Supports Moodle 4.5 to 5.3. Status colours show on both.
 
 ## [0.1.0] — 2026-07-29 (2026072901)
 

@@ -20,8 +20,8 @@
  * Grades arrive on a cron schedule the teacher cannot see, so without a notification the only way
  * to find out is to keep reopening the page and looking. One message closes that loop.
  *
- * @package   local_fiftheye
- * @copyright 2026 FifthEye
+ * @package   local_zachai
+ * @copyright 2026 Zachai
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -30,6 +30,6 @@ defined('MOODLE_INTERNAL') || die();
 $messageproviders = [
     // Sent to the teacher who pushed, once grades are in the gradebook.
     'gradeswritten' => [
-        'capability' => 'local/fiftheye:push',
+        'capability' => 'local/zachai:push',
     ],
 ];

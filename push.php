@@ -15,23 +15,23 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Send an assignment's submitted files to FifthEye for AI grading.
+ * Send an assignment's submitted files to Zachai for AI grading.
  *
  * Flow: this page creates a run and pushes every submitted script, then stops. Grading is started
- * and reviewed by the teacher in FifthEye, and the scheduled task writes the approved grades back.
+ * and reviewed by the teacher in Zachai, and the scheduled task writes the approved grades back.
  *
- * @package   local_fiftheye
- * @copyright 2026 FifthEye
+ * @package   local_zachai
+ * @copyright 2026 Zachai
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 require_once(__DIR__ . '/../../config.php');
 require_once($CFG->dirroot . '/mod/assign/locallib.php');
 
-use local_fiftheye\client;
-use local_fiftheye\api_exception;
-use local_fiftheye\form\push_form;
-use local_fiftheye\source;
+use local_zachai\client;
+use local_zachai\api_exception;
+use local_zachai\form\push_form;
+use local_zachai\source;
 
 $cmid = required_param('cmid', PARAM_INT);
 
@@ -39,69 +39,75 @@ $cmid = required_param('cmid', PARAM_INT);
 require_login($course, false, $cm);
 
 $context = context_module::instance($cm->id);
-require_capability('local/fiftheye:push', $context);
+require_capability('local/zachai:push', $context);
 
-$url = new moodle_url('/local/fiftheye/push.php', ['cmid' => $cmid]);
+$url = new moodle_url('/local/zachai/push.php', ['cmid' => $cmid]);
 $PAGE->set_url($url);
 $PAGE->set_context($context);
 $PAGE->set_cm($cm, $course);
-$PAGE->set_title(get_string('pushheading', 'local_fiftheye'));
+$PAGE->set_title(get_string('pushheading', 'local_zachai'));
 $PAGE->set_heading(format_string($course->fullname));
 
 $assign = new assign($context, $cm, $course);
 $client = new client();
 
-echo $OUTPUT->header();
-echo $OUTPUT->heading(get_string('pushheading', 'local_fiftheye'));
-
-if (!$client->is_configured()) {
-    echo $OUTPUT->notification(get_string('notconfigured', 'local_fiftheye'), 'error');
-    echo $OUTPUT->footer();
-    exit;
+// Both of these send the teacher elsewhere, so they come before anything is printed.
+if (optional_param('cancel', '', PARAM_RAW) !== '') {
+    redirect(new moodle_url('/mod/assign/view.php', ['id' => $cmid]));
 }
-
 // The "check for grades now" action polls this assignment's runs on demand, so nobody has to wait out a
 // cron schedule they cannot see or wonder whether it is stuck.
-if (optional_param('check', 0, PARAM_BOOL)) {
+if ($client->is_configured() && optional_param('check', 0, PARAM_BOOL)) {
     require_sesskey();
     // The task mtraces its progress, which belongs in a cron log rather than on a teacher's page;
     // the refreshed status table below says everything they need.
     ob_start();
-    (new \local_fiftheye\task\poll())->execute_for_cmid($cmid);
+    (new \local_zachai\task\poll())->execute_for_cmid($cmid);
     ob_end_clean();
-    redirect($url, get_string('checkeddone', 'local_fiftheye'), null, \core\output\notification::NOTIFY_INFO);
+    redirect($url, get_string('checkeddone', 'local_zachai'), null, \core\output\notification::NOTIFY_INFO);
 }
 
-$baseurl = rtrim((string)get_config('local_fiftheye', 'baseurl'), '/');
+echo $OUTPUT->header();
+echo $OUTPUT->heading(get_string('pushheading', 'local_zachai'));
+
+if (!$client->is_configured()) {
+    echo $OUTPUT->notification(get_string('notconfigured', 'local_zachai'), 'error');
+    echo $OUTPUT->footer();
+    exit;
+}
+
+$baseurl = rtrim((string)get_config('local_zachai', 'baseurl'), '/');
 
 // Runs already pushed for this assignment.
-$existing = $DB->get_records('local_fiftheye_run', ['cmid' => $cmid], 'timecreated DESC');
+$existing = $DB->get_records('local_zachai_run', ['cmid' => $cmid], 'timecreated DESC');
 if ($existing) {
     $table = new html_table();
     $table->attributes['class'] = 'generaltable';
     $table->head = [
-        get_string('col_started', 'local_fiftheye'),
-        get_string('col_status', 'local_fiftheye'),
-        get_string('col_review', 'local_fiftheye'),
+        get_string('col_started', 'local_zachai'),
+        get_string('col_status', 'local_zachai'),
+        get_string('col_review', 'local_zachai'),
     ];
     $anyopen = false;
     foreach ($existing as $run) {
         $review = html_writer::link(
             new moodle_url($baseurl . '/batches/' . $run->runid),
-            get_string('openinfiftheye', 'local_fiftheye'),
+            get_string('openinzachai', 'local_zachai'),
             ['target' => '_blank', 'rel' => 'noopener', 'class' => 'btn btn-sm btn-secondary']
         );
-        // Whitelisted, not interpolated straight into get_string: FifthEye owns the status
+        // Whitelisted, not interpolated straight into get_string: Zachai owns the status
         // vocabulary, and a new value it invents must not become a missing-string error here.
         $known = ['awaiting_submissions', 'processing', 'review_pending', 'approved', 'written', 'failed'];
         $status = in_array($run->status, $known, true)
-            ? get_string('status_' . $run->status, 'local_fiftheye')
+            ? get_string('status_' . $run->status, 'local_zachai')
             : s($run->status);
 
         // A badge, so the one row that needs attention is findable without reading every row.
         $tone = ['written' => 'success', 'failed' => 'danger', 'review_pending' => 'warning'];
+        $colour = $tone[$run->status] ?? 'info';
         $status = html_writer::tag('span', $status, [
-            'class' => 'badge badge-' . ($tone[$run->status] ?? 'info'),
+            // Moodle 4.5 colours a badge with badge-*, 5.0 and later with bg-*.
+            'class' => 'badge badge-' . $colour . ' bg-' . $colour . ($colour === 'warning' ? ' text-dark' : ' text-white'),
         ]);
         if ($run->lasterror) {
             $status .= html_writer::tag('div', s($run->lasterror), ['class' => 'text-danger small mt-1']);
@@ -114,14 +120,14 @@ if ($existing) {
         $table->data[] = [
             html_writer::tag(
                 'span',
-                get_string('timeago', 'local_fiftheye', format_time(time() - $run->timecreated)),
+                get_string('timeago', 'local_zachai', format_time(time() - $run->timecreated)),
                 ['title' => userdate($run->timecreated)]
             ),
             $status,
             $review,
         ];
     }
-    echo html_writer::tag('h3', get_string('previousruns', 'local_fiftheye'));
+    echo html_writer::tag('h3', get_string('previousruns', 'local_zachai'));
     echo html_writer::table($table);
 
     if ($anyopen) {
@@ -129,10 +135,10 @@ if ($existing) {
         echo html_writer::div(
             html_writer::link(
                 new moodle_url($url, ['check' => 1, 'sesskey' => sesskey()]),
-                get_string('checknow', 'local_fiftheye'),
+                get_string('checknow', 'local_zachai'),
                 ['class' => 'btn btn-secondary']
-            ) . ' ' . html_writer::tag('span', get_string('checknow_hint', 'local_fiftheye'), [
-                'class' => 'text-muted small ml-2',
+            ) . ' ' . html_writer::tag('span', get_string('checknow_hint', 'local_zachai'), [
+                'class' => 'text-muted small ml-2 ms-2',
             ]),
             'mb-4'
         );
@@ -153,22 +159,18 @@ $form = new push_form($url, [
     'rubricsource' => $rubricsource,
 ]);
 
-if ($form->is_cancelled()) {
-    redirect(new moodle_url('/mod/assign/view.php', ['id' => $cmid]));
-}
-
 // Both of these make a run unpublishable, so they are checked before any credits are spent
 // rather than discovered as an empty gradebook afterwards.
 $blockers = [];
 if ($assign->get_instance()->grade <= 0) {
     // Nothing to scale a score onto.
-    $blockers[] = get_string('err_notpointgraded', 'local_fiftheye');
+    $blockers[] = get_string('err_notpointgraded', 'local_zachai');
 }
 $advanced = source::advanced_grading_method($context);
 if ($advanced) {
     // Assign derives the grade from the criteria filling and discards a plain number, storing
     // -1. The feedback would arrive and the grade would not.
-    $blockers[] = get_string('err_advancedgrading', 'local_fiftheye', $advanced);
+    $blockers[] = get_string('err_advancedgrading', 'local_zachai', $advanced);
 }
 
 $data = $form->get_data();
@@ -182,16 +184,16 @@ if ($blockers || !$data) {
         [$willsend, $wontsend] = source::submission_counts($assign, $context);
 
         if (!$willsend) {
-            echo $OUTPUT->notification(get_string('nothingtosend', 'local_fiftheye'), 'warning');
+            echo $OUTPUT->notification(get_string('nothingtosend', 'local_zachai'), 'warning');
         } else {
-            $summary = html_writer::tag('p', get_string('willsend', 'local_fiftheye', [
+            $summary = html_writer::tag('p', get_string('willsend', 'local_zachai', [
                 'send'  => $willsend,
                 'total' => $willsend + count($wontsend),
             ]), ['class' => 'mb-1']);
 
             if ($wontsend) {
                 // Named, not just counted: "2 skipped" invites a hunt for which two.
-                $summary .= html_writer::tag('p', get_string('wontsend', 'local_fiftheye', [
+                $summary .= html_writer::tag('p', get_string('wontsend', 'local_zachai', [
                     'count' => count($wontsend),
                     'names' => s(implode(', ', array_slice($wontsend, 0, 8)))
                         . (count($wontsend) > 8 ? ', …' : ''),
@@ -202,11 +204,12 @@ if ($blockers || !$data) {
             try {
                 $ping = $client->ping();
                 $balance = (int)($ping['credits']['balance'] ?? 0);
+                $needed = $willsend * (int)($ping['credits']['perSubmission'] ?? 2);
                 $summary .= html_writer::tag('p', get_string(
-                    $balance >= $willsend ? 'creditsok' : 'creditsshort',
-                    'local_fiftheye',
-                    ['balance' => $balance, 'needed' => $willsend]
-                ), ['class' => ($balance >= $willsend ? 'text-muted' : 'text-danger') . ' small mb-0']);
+                    $balance >= $needed ? 'creditsok' : 'creditsshort',
+                    'local_zachai',
+                    ['balance' => $balance, 'needed' => $needed]
+                ), ['class' => ($balance >= $needed ? 'text-muted' : 'text-danger') . ' small mb-0']);
             } catch (api_exception $e) {
                 $summary .= html_writer::tag('p', s($e->getMessage()), ['class' => 'text-danger small mb-0']);
             }
@@ -217,7 +220,7 @@ if ($blockers || !$data) {
         // Grades written under marking workflow stay hidden until released. Cron used to be the
         // only place this was mentioned, and no teacher reads a cron log.
         if (!empty($assign->get_instance()->markingworkflow)) {
-            echo $OUTPUT->notification(get_string('warn_markingworkflow', 'local_fiftheye'), 'warning');
+            echo $OUTPUT->notification(get_string('warn_markingworkflow', 'local_zachai'), 'warning');
         }
 
         $form->display();
@@ -251,7 +254,7 @@ if ($attached && $papersource !== push_form::UPLOAD) {
 }
 
 if ($questionbytes === null || $questionbytes === false) {
-    echo $OUTPUT->notification(get_string('err_noquestionpaper', 'local_fiftheye'), 'error');
+    echo $OUTPUT->notification(get_string('err_noquestionpaper', 'local_zachai'), 'error');
     echo $OUTPUT->footer();
     exit;
 }
@@ -294,9 +297,9 @@ $runid = (string)$run['runId'];
 
 // Record it before pushing anything, so a timeout mid-push still leaves a run the teacher can
 // see and the task can poll.
-$existingrow = $DB->get_record('local_fiftheye_run', ['runid' => $runid]);
+$existingrow = $DB->get_record('local_zachai_run', ['runid' => $runid]);
 if (!$existingrow) {
-    $DB->insert_record('local_fiftheye_run', (object)[
+    $DB->insert_record('local_zachai_run', (object)[
         'courseid'     => $course->id,
         'cmid'         => $cmid,
         'assignid'     => $cm->instance,
@@ -314,7 +317,7 @@ if (!$existingrow) {
 
 // Push each submission.
 // ponytail: pushed inline, one HTTP request per student. A 200-student class will outlive a PHP
-// request — and that is survivable, because FifthEye dedupes on externalSubmissionId, so
+// request — and that is survivable, because Zachai dedupes on externalSubmissionId, so
 // re-running this form resumes instead of double-grading. Move to an ad-hoc task if a real
 // cohort makes that annoying rather than merely inelegant.
 core_php_time_limit::raise();
@@ -332,13 +335,13 @@ $pushed = 0;
 $skipped = [];
 $rejected = [];
 
-echo html_writer::tag('h3', get_string('pushing', 'local_fiftheye'));
+echo html_writer::tag('h3', get_string('pushing', 'local_zachai'));
 echo html_writer::start_tag('ul', ['class' => 'text-muted small']);
 
 foreach ($participants as $participant) {
     $submission = $assign->get_user_submission($participant->id, false);
     if (!$submission || $submission->status !== ASSIGN_SUBMISSION_STATUS_SUBMITTED) {
-        $skipped[] = fullname($participant) . ' — ' . get_string('skip_nosubmission', 'local_fiftheye');
+        $skipped[] = fullname($participant) . ' — ' . get_string('skip_nosubmission', 'local_zachai');
         continue;
     }
 
@@ -351,17 +354,17 @@ foreach ($participants as $participant) {
         false
     );
     if (!$files) {
-        $skipped[] = fullname($participant) . ' — ' . get_string('skip_nofiles', 'local_fiftheye');
+        $skipped[] = fullname($participant) . ' — ' . get_string('skip_nofiles', 'local_zachai');
         continue;
     }
 
     $payload = [];
     foreach ($files as $file) {
         if ($file->get_filesize() > $maxbytes) {
-            // Caught here rather than at FifthEye: a 10MB scan would be a wasted upload of
+            // Caught here rather than at Zachai: a 10MB scan would be a wasted upload of
             // 10MB before being told no.
             $rejected[] = fullname($participant) . ' — ' . $file->get_filename() . ' '
-                . get_string('skip_toolarge', 'local_fiftheye');
+                . get_string('skip_toolarge', 'local_zachai');
             continue;
         }
         $payload[] = [
@@ -389,19 +392,23 @@ foreach ($participants as $participant) {
     }
 
     foreach (($response['rejected'] ?? []) as $reject) {
+        $reason = (string)($reject['reason'] ?? '?');
+        if (strpos($reason, 'unsupported_file_type') === 0) {
+            $reason = get_string('reject_filetype', 'local_zachai');
+        }
         $rejected[] = fullname($participant) . ' — ' . s((string)($reject['filename'] ?? '?'))
-            . ': ' . s((string)($reject['reason'] ?? '?'));
+            . ': ' . s($reason);
     }
 
     if (!empty($response['duplicate'])) {
-        echo html_writer::tag('li', fullname($participant) . ' — ' . get_string('alreadypushed', 'local_fiftheye'));
+        echo html_writer::tag('li', fullname($participant) . ' — ' . get_string('alreadypushed', 'local_zachai'));
         continue;
     }
     if (!empty($response['accepted'])) {
         $pushed++;
         $pages = (int)($response['pages'] ?? 1);
         echo html_writer::tag('li', fullname($participant) . ' — '
-            . get_string('pushedpages', 'local_fiftheye', $pages));
+            . get_string('pushedpages', 'local_zachai', $pages));
     }
 
     // Flush as we go: on a big class this page is the only progress indicator there is.
@@ -411,7 +418,7 @@ foreach ($participants as $participant) {
 echo html_writer::end_tag('ul');
 
 // What happened.
-echo $OUTPUT->notification(get_string('pushdone', 'local_fiftheye', $pushed), 'success');
+echo $OUTPUT->notification(get_string('pushdone', 'local_zachai', $pushed), 'success');
 
 // The handoff. This is the only thing on the page the teacher must act on, so it leads — as three
 // numbered steps rather than a paragraph, because it spans two systems and that is the part
@@ -419,14 +426,14 @@ echo $OUTPUT->notification(get_string('pushdone', 'local_fiftheye', $pushed), 's
 $reviewurl = $baseurl . '/batches/' . $runid;
 echo html_writer::start_div('card mb-4');
 echo html_writer::start_div('card-body');
-echo html_writer::tag('h4', get_string('nextstepsheading', 'local_fiftheye'), ['class' => 'card-title h5']);
+echo html_writer::tag('h4', get_string('nextstepsheading', 'local_zachai'), ['class' => 'card-title h5']);
 echo html_writer::alist([
-    get_string('nextstep1', 'local_fiftheye'),
-    get_string('nextstep2', 'local_fiftheye'),
-    get_string('nextstep3', 'local_fiftheye'),
+    get_string('nextstep1', 'local_zachai'),
+    get_string('nextstep2', 'local_zachai'),
+    get_string('nextstep3', 'local_zachai'),
 ], ['class' => 'mb-3'], 'ol');
 echo html_writer::div(
-    html_writer::link($reviewurl, get_string('opentograde', 'local_fiftheye'), [
+    html_writer::link($reviewurl, get_string('opentograde', 'local_zachai'), [
         'class' => 'btn btn-primary',
         'target' => '_blank',
         'rel' => 'noopener',
@@ -434,7 +441,7 @@ echo html_writer::div(
     . ' '
     . html_writer::link(
         new moodle_url('/mod/assign/view.php', ['id' => $cmid, 'action' => 'grading']),
-        get_string('backtoassignment', 'local_fiftheye'),
+        get_string('backtoassignment', 'local_zachai'),
         ['class' => 'btn btn-secondary']
     )
 );
@@ -443,11 +450,11 @@ echo html_writer::end_div();
 
 // Anything that did not go, below the action — real information, but not what to do next.
 if ($rejected) {
-    echo html_writer::tag('h4', get_string('rejectedheading', 'local_fiftheye'), ['class' => 'h6']);
+    echo html_writer::tag('h4', get_string('rejectedheading', 'local_zachai'), ['class' => 'h6']);
     echo html_writer::alist(array_map('s', $rejected), ['class' => 'text-muted small']);
 }
 if ($skipped) {
-    echo html_writer::tag('h4', get_string('skippedheading', 'local_fiftheye'), ['class' => 'h6']);
+    echo html_writer::tag('h4', get_string('skippedheading', 'local_zachai'), ['class' => 'h6']);
     echo html_writer::alist(array_map('s', $skipped), ['class' => 'text-muted small']);
 }
 echo $OUTPUT->footer();

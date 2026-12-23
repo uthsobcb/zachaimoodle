@@ -15,42 +15,43 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Thrown when FifthEye answers with an error the caller should show a human.
+ * Thrown when Zachai answers with an error the caller should show a human.
  *
- * Carries the HTTP status and FifthEye's machine-readable error code alongside the message, so
+ * Carries the HTTP status and Zachai's machine-readable error code alongside the message, so
  * callers can branch on them — the poll task treats a 404 as terminal, for instance, rather than
  * retrying a run that will never come back.
  *
- * @package   local_fiftheye
- * @copyright 2026 FifthEye
+ * @package   local_zachai
+ * @copyright 2026 Zachai
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-namespace local_fiftheye;
+
+namespace local_zachai;
 
 /**
- * Thrown when FifthEye answers with an error the caller should show a human.
+ * Thrown when Zachai answers with an error the caller should show a human.
  *
- * @copyright 2026 FifthEye
+ * @copyright 2026 Zachai
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class api_exception extends \moodle_exception {
     /** @var int HTTP status. 0 when the request never completed. */
     public $httpstatus;
 
-    /** @var string FifthEye's machine-readable `error` field, if it sent one. */
+    /** @var string Zachai's machine-readable `error` field, if it sent one. */
     public $errorcode;
 
     /**
-     * Build the exception from what FifthEye returned.
+     * Build the exception from what Zachai returned.
      *
      * @param int $httpstatus HTTP status code, 0 if the request failed outright.
-     * @param string $errorcode FifthEye error code, or a local one.
+     * @param string $errorcode Zachai error code, or a local one.
      * @param string $detail Human-readable detail for the teacher.
      */
     public function __construct(int $httpstatus, string $errorcode, string $detail = '') {
         $this->httpstatus = $httpstatus;
         $this->errorcode = $errorcode;
-        parent::__construct('apierror', 'local_fiftheye', '', (object)[
+        parent::__construct('apierror', 'local_zachai', '', (object)[
             'status' => $httpstatus,
             'code'   => $errorcode,
             'detail' => $detail,

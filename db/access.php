@@ -17,17 +17,17 @@
 /**
  * Capabilities.
  *
- * @package   local_fiftheye
- * @copyright 2026 FifthEye
+ * @package   local_zachai
+ * @copyright 2026 Zachai
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 defined('MOODLE_INTERNAL') || die();
 
 $capabilities = [
-    // Pushing spends the site's FifthEye credits and sends student work to a third party, so it
+    // Pushing spends the site's Zachai credits and sends student work to a third party, so it
     // sits with whoever already grades the assignment — not with every enrolled user.
-    'local/fiftheye:push' => [
+    'local/zachai:push' => [
         'riskbitmask'  => RISK_PERSONAL,
         'captype'      => 'write',
         'contextlevel' => CONTEXT_MODULE,
